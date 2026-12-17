@@ -1,0 +1,5 @@
+ALTER TABLE CouncilAssignment ADD COLUMN ballot JSON NULL;
+CREATE TABLE ResearchTemplate (
+  slot INT NOT NULL PRIMARY KEY, filename VARCHAR(255) NOT NULL,
+  content LONGBLOB NOT NULL, updatedBy CHAR(36) NOT NULL, updatedAt DATETIME(3) NOT NULL
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

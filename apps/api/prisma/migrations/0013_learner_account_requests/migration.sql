@@ -1,0 +1,40 @@
+CREATE TABLE LearnerAccountRequest (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  requestNo VARCHAR(40) NULL UNIQUE,
+  fullName VARCHAR(200) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  phone VARCHAR(40) NULL,
+  orgName VARCHAR(250) NULL,
+  trainingNeed TEXT NULL,
+  status ENUM('DRAFT','SUBMITTED','REVIEW','RETURNED','APPROVED','REJECTED','PROVISIONED') NOT NULL DEFAULT 'DRAFT',
+  requestAccessHash CHAR(64) NOT NULL UNIQUE,
+  emailCodeMac CHAR(64) NOT NULL,
+  emailCodeExpiresAt DATETIME(3) NOT NULL,
+  emailCodeAttempts INTEGER NOT NULL DEFAULT 0,
+  emailCodeResends INTEGER NOT NULL DEFAULT 0,
+  emailLastSentAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  emailVerifiedAt DATETIME(3) NULL,
+  submittedAt DATETIME(3) NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  reviewerId CHAR(36) NULL,
+  reason TEXT NULL,
+  reviewedAt DATETIME(3) NULL,
+  provisionedAt DATETIME(3) NULL,
+  createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updatedAt DATETIME(3) NOT NULL,
+  INDEX LearnerAccountRequest_status_createdAt_idx (status, createdAt),
+  INDEX LearnerAccountRequest_email_status_idx (email, status)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;
+
+CREATE TABLE LearnerAccountRequestHistory (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  requestId CHAR(36) NOT NULL,
+  action VARCHAR(40) NOT NULL,
+  fromState ENUM('DRAFT','SUBMITTED','REVIEW','RETURNED','APPROVED','REJECTED','PROVISIONED') NOT NULL,
+  toState ENUM('DRAFT','SUBMITTED','REVIEW','RETURNED','APPROVED','REJECTED','PROVISIONED') NOT NULL,
+  actorId CHAR(36) NULL,
+  reason TEXT NULL,
+  createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX LearnerAccountRequestHistory_requestId_createdAt_idx (requestId, createdAt),
+  CONSTRAINT LearnerAccountRequestHistory_requestId_fkey FOREIGN KEY (requestId) REFERENCES LearnerAccountRequest(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;

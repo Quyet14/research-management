@@ -1,0 +1,2 @@
+ALTER TABLE ProjectProgressReport ADD COLUMN fileId CHAR(36) NULL,
+ ADD CONSTRAINT ProjectProgressReport_fileId_fkey FOREIGN KEY (fileId) REFERENCES ProjectFile(id) ON DELETE RESTRICT ON UPDATE CASCADE;

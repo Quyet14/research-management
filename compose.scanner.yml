@@ -1,0 +1,12 @@
+name: nckh-scanner
+services:
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - definitions:/var/lib/clamav
+
+volumes:
+  definitions:

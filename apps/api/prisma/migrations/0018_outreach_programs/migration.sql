@@ -1,0 +1,18 @@
+ALTER TABLE OutreachDemand
+  ADD COLUMN status ENUM('SUBMITTED','APPROVED','REJECTED') NOT NULL DEFAULT 'SUBMITTED',
+  ADD COLUMN reviewNote TEXT NULL;
+
+CREATE TABLE OutreachProgram (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  demandId CHAR(36) NOT NULL,
+  title VARCHAR(250) NOT NULL,
+  venue VARCHAR(250) NOT NULL,
+  startsAt DATETIME(3) NOT NULL,
+  endsAt DATETIME(3) NOT NULL,
+  capacity INTEGER NOT NULL,
+  publishedAt DATETIME(3) NULL,
+  createdById CHAR(36) NOT NULL,
+  createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX OutreachProgram_demandId_startsAt_idx (demandId, startsAt),
+  CONSTRAINT OutreachProgram_demandId_fkey FOREIGN KEY (demandId) REFERENCES OutreachDemand(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;

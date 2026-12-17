@@ -1,0 +1,1 @@
+ALTER TABLE CouncilSession ADD COLUMN minimumVotes INTEGER NULL;

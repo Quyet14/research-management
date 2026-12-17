@@ -1,0 +1,706 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN_TECH
+  MANAGER
+  OFFICER_NCKH
+  UNIT_HEAD
+  STAFF
+  LEARNER
+}
+
+enum ProjectStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+  REJECTED
+  WITHDRAWN
+  LIST_APPROVED
+  APPROVED
+  IN_PROGRESS
+  ACCEPTED
+  NOT_ACCEPTED
+}
+
+enum AcceptanceRating {
+  AVERAGE
+  GOOD
+  VERY_GOOD
+  EXCELLENT
+}
+
+enum MemberRole {
+  PI
+  MEMBER
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum FileScanStatus {
+  CLEAN
+  INFECTED
+}
+
+enum SubmissionState {
+  SUBMITTED
+  RECEIVED
+  RETURNED
+  REJECTED
+  WITHDRAWN
+}
+
+enum TrainingProgramState {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum TrainingRegistrationTarget {
+  PROGRAM
+  CLASS
+}
+
+enum TrainingClassState {
+  DRAFT
+  OPEN
+  CLOSED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TrainingEnrollmentState {
+  SUBMITTED
+  RECEIVED
+  RETURNED
+  REJECTED
+  APPROVED
+  ENROLLED
+  IN_TRAINING
+  EVALUATION
+  COMPLETED
+  NOT_COMPLETED
+  CERTIFIED
+  WITHDRAWN
+}
+
+enum TrainingAttendanceState {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
+enum TrainingOutboundState {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TrainingNomineeState {
+  NOMINATED
+  APPROVED
+  REJECTED
+  ATTENDED
+  PASSED
+  FAILED
+  FOLLOW_UP_DONE
+}
+
+enum LearnerAccountRequestState {
+  DRAFT
+  SUBMITTED
+  REVIEW
+  RETURNED
+  APPROVED
+  REJECTED
+  PROVISIONED
+}
+
+enum AccessScopeType {
+  HOSPITAL
+  UNIT
+  PROJECT
+  CLASS
+  ORG
+  SELF
+}
+
+enum AuthChallengePurpose {
+  LOGIN
+  VERIFY_EMAIL
+  ACTIVATION
+  RECOVERY
+  CHANGE_EMAIL
+}
+
+enum AuthChallengeState {
+  OTP_SENT
+  VERIFIED
+  CONSUMED
+  EXPIRED
+  CANCELLED
+  LOCKED
+  DELIVERY_FAILED
+}
+
+model OrgUnit {
+  id               String            @id @default(uuid()) @db.Char(36)
+  code             String            @unique
+  name             String
+  createdAt        DateTime          @default(now())
+  users            User[]
+  projects         ResearchProject[]
+  trainingPrograms TrainingProgram[]
+}
+
+model User {
+  id                  String                @id @default(uuid()) @db.Char(36)
+  email               String                @unique @db.VarChar(254) // luôn lưu chữ thường
+  passwordHash        String
+  fullName            String
+  role                Role                  @default(STAFF)
+  orgUnitId           String?               @db.Char(36)
+  orgUnit             OrgUnit?              @relation(fields: [orgUnitId], references: [id])
+  isActive            Boolean               @default(true)
+  emailVerifiedAt     DateTime?
+  failedLogins        Int                   @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  sessions            Session[]
+  memberships         ProjectMember[]
+  notifications       Notification[]
+  authChallenges      AuthChallenge[]
+  permissionGrants    UserPermissionGrant[]
+  trainingEnrollments TrainingEnrollment[]
+
+  @@index([role])
+  @@index([orgUnitId])
+}
+
+model UserPermissionGrant {
+  id          String          @id @default(uuid()) @db.Char(36)
+  userId      String          @db.Char(36)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  permission  String          @db.VarChar(120)
+  scopeType   AccessScopeType
+  scopeId     String?         @db.Char(36)
+  validFrom   DateTime        @default(now())
+  validUntil  DateTime?
+  revokedAt   DateTime?
+  grantedById String          @db.Char(36)
+  createdAt   DateTime        @default(now())
+
+  @@index([userId, permission, revokedAt, validFrom, validUntil], map: "UserPermissionGrant_user_valid_idx")
+  @@index([scopeType, scopeId])
+}
+
+model AuthChallenge {
+  id           String               @id @default(uuid()) @db.Char(36)
+  userId       String               @db.Char(36)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose      AuthChallengePurpose
+  state        AuthChallengeState   @default(OTP_SENT)
+  codeMac      String               @db.Char(64)
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int                  @default(0)
+  resendCount  Int                  @default(0)
+  lastSentAt   DateTime             @default(now())
+  createdAt    DateTime             @default(now())
+
+  @@index([userId, purpose, state, createdAt])
+  @@index([expiresAt])
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Char(36)
+  userId     String    @db.Char(36)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  familyId   String    @db.Char(36) // một chuỗi refresh token xoay vòng; dùng lại token cũ -> thu hồi cả chuỗi
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+enum ResearchPlanState {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PUBLISHED
+  SUPERSEDED
+}
+
+model ResearchPlan {
+  id          String            @id @default(uuid()) @db.Char(36)
+  year        Int
+  revision    Int
+  version     Int               @default(1)
+  direction   String            @db.Text
+  opensAt     DateTime
+  closesAt    DateTime
+  targetCount Int
+  budget      Decimal           @db.Decimal(18, 2)
+  state       ResearchPlanState @default(DRAFT)
+  createdById String            @db.Char(36)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  projects    ResearchProject[]
+
+  @@unique([year, revision])
+  @@index([state, year])
+}
+
+model ResearchProject {
+  id              String                     @id @default(uuid()) @db.Char(36)
+  code            String                     @unique // NCKH-2026-000001, cấp từ auto-increment counter
+  title           String                     @db.VarChar(300)
+  summary         String                     @db.Text
+  field           String?
+  budget          Decimal?                   @db.Decimal(18, 2)
+  orgUnitId       String                     @db.Char(36)
+  orgUnit         OrgUnit                    @relation(fields: [orgUnitId], references: [id])
+  status          ProjectStatus              @default(DRAFT)
+  rating          AcceptanceRating? // chỉ có khi ACCEPTED (CHECK ở DB)
+  lastReason      String?                    @db.Text // lý do trả/từ chối/không đạt gần nhất
+  version         Int                        @default(1) // khóa lạc quan
+  createdById     String                     @db.Char(36)
+  submittedAt     DateTime?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  members         ProjectMember[]
+  history         WorkflowHistory[]
+  submissions     ProjectSubmissionVersion[]
+  returnRequests  ProjectReturnRequest[]
+  progressReports ProjectProgressReport[]
+  files           ProjectFile[]
+  researchPlanId  String?      @db.Char(36)
+  researchPlan    ResearchPlan? @relation(fields: [researchPlanId], references: [id], onDelete: Restrict)
+
+  @@index([researchPlanId])
+  @@index([status, updatedAt])
+  @@index([orgUnitId, status])
+  @@index([createdById])
+}
+
+// Immutable business snapshot at each formal submission; edits after return create a new version.
+model ProjectSubmissionVersion {
+  id            String          @id @default(uuid()) @db.Char(36)
+  projectId     String          @db.Char(36)
+  project       ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  version       Int
+  snapshot      Json
+  submittedById String          @db.Char(36)
+  submittedAt   DateTime        @default(now())
+
+  @@unique([projectId, version])
+  @@index([projectId, submittedAt])
+}
+
+// Field-level feedback is separate from workflow history, so users can resolve each item.
+model ProjectReturnRequest {
+  id                String          @id @default(uuid()) @db.Char(36)
+  projectId         String          @db.Char(36)
+  project           ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  workflowHistoryId String          @unique @db.Char(36)
+  workflowHistory   WorkflowHistory @relation(fields: [workflowHistoryId], references: [id], onDelete: Restrict)
+  items             Json
+  returnedById      String          @db.Char(36)
+  createdAt         DateTime        @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model ProjectProgressReport {
+  id              String          @id @default(uuid()) @db.Char(36)
+  projectId       String          @db.Char(36)
+  project         ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  period          String          @db.VarChar(80)
+  percentComplete Int
+  achievements    String          @db.Text
+  issues          String?         @db.Text
+  nextPeriodPlan  String          @db.Text
+  submittedById   String          @db.Char(36)
+  submittedAt     DateTime        @default(now())
+
+  @@unique([projectId, period])
+  @@index([projectId, submittedAt])
+}
+
+model ProjectFile {
+  id           String          @id @default(uuid()) @db.Char(36)
+  projectId    String          @db.Char(36)
+  project      ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  storageKey   String          @unique @db.Char(36)
+  originalName String          @db.VarChar(255)
+  mimeType     String          @db.VarChar(120)
+  size         Int
+  sha256       String          @db.Char(64)
+  scanStatus   FileScanStatus
+  uploadedById String          @db.Char(36)
+  createdAt    DateTime        @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+// Shared submission envelope: its lifecycle is deliberately separate from business-record status.
+model Submission {
+  id                   String          @id @default(uuid()) @db.Char(36)
+  ownerType            String          @db.VarChar(60)
+  ownerId              String          @db.Char(36)
+  stageCode            String          @db.VarChar(80)
+  versionNo            Int
+  state                SubmissionState @default(SUBMITTED)
+  snapshot             Json
+  documentIds          Json
+  receiptCode          String?         @unique @db.VarChar(40)
+  submittedById        String          @db.Char(36)
+  submittedAt          DateTime        @default(now())
+  receivedById         String?         @db.Char(36)
+  receivedAt           DateTime?
+  previousSubmissionId String?         @db.Char(36)
+  previousSubmission   Submission?     @relation("SubmissionRevision", fields: [previousSubmissionId], references: [id], onDelete: Restrict)
+  revisions            Submission[]    @relation("SubmissionRevision")
+  createdAt            DateTime        @default(now())
+
+  @@unique([ownerType, ownerId, stageCode, versionNo])
+  @@index([ownerType, ownerId, stageCode, submittedAt])
+  @@index([state, submittedAt])
+}
+
+model TrainingProgram {
+  id                       String                     @id @default(uuid()) @db.Char(36)
+  code                     String                     @unique @db.VarChar(40)
+  title                    String                     @db.VarChar(250)
+  description              String                     @db.Text
+  orgUnitId                String                     @db.Char(36)
+  orgUnit                  OrgUnit                    @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  registrationTarget       TrainingRegistrationTarget
+  registrationOpensAt      DateTime?
+  registrationClosesAt     DateTime?
+  capacity                 Int?
+  enrolledCount            Int                        @default(0)
+  minimumAttendancePercent Int?
+  passingScore             Int?
+  status                   TrainingProgramState       @default(DRAFT)
+  version                  Int                        @default(1)
+  createdById              String                     @db.Char(36)
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
+  classes                  TrainingClass[]
+  enrollments              TrainingEnrollment[]
+
+  @@index([orgUnitId, status, updatedAt])
+  @@index([status, registrationOpensAt, registrationClosesAt], map: "TrainingProgram_registration_window_idx")
+}
+
+model TrainingClass {
+  id            String                 @id @default(uuid()) @db.Char(36)
+  programId     String                 @db.Char(36)
+  program       TrainingProgram        @relation(fields: [programId], references: [id], onDelete: Restrict)
+  code          String                 @db.VarChar(40)
+  title         String                 @db.VarChar(250)
+  startsAt      DateTime
+  endsAt        DateTime
+  venue         String?                @db.VarChar(255)
+  capacity      Int?
+  enrolledCount Int                    @default(0)
+  status        TrainingClassState     @default(DRAFT)
+  version       Int                    @default(1)
+  createdById   String                 @db.Char(36)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  enrollments   TrainingEnrollment[]
+  sessions      TrainingClassSession[]
+
+  @@unique([programId, code])
+  @@index([programId, status, startsAt])
+}
+
+model TrainingEnrollment {
+  id          String                      @id @default(uuid()) @db.Char(36)
+  programId   String                      @db.Char(36)
+  program     TrainingProgram             @relation(fields: [programId], references: [id], onDelete: Restrict)
+  classId     String?                     @db.Char(36)
+  class       TrainingClass?              @relation(fields: [classId], references: [id], onDelete: Restrict)
+  userId      String                      @db.Char(36)
+  user        User                        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status      TrainingEnrollmentState     @default(SUBMITTED)
+  version     Int                         @default(1)
+  reason      String?                     @db.Text
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+  history     TrainingEnrollmentHistory[]
+  attendance  TrainingAttendance[]
+  evaluation  TrainingEvaluation?
+  certificate TrainingCertificate?
+
+  @@unique([programId, userId])
+  @@index([classId, status, createdAt])
+  @@index([userId, status, createdAt])
+}
+
+model TrainingEnrollmentHistory {
+  id           String                  @id @default(uuid()) @db.Char(36)
+  enrollmentId String                  @db.Char(36)
+  enrollment   TrainingEnrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  action       String                  @db.VarChar(40)
+  fromStatus   TrainingEnrollmentState
+  toStatus     TrainingEnrollmentState
+  actorId      String                  @db.Char(36)
+  reason       String?                 @db.Text
+  createdAt    DateTime                @default(now())
+
+  @@index([enrollmentId, createdAt])
+}
+
+model TrainingClassSession {
+  id         String               @id @default(uuid()) @db.Char(36)
+  classId    String               @db.Char(36)
+  class      TrainingClass        @relation(fields: [classId], references: [id], onDelete: Restrict)
+  code       String               @db.VarChar(40)
+  topic      String               @db.VarChar(250)
+  startsAt   DateTime
+  endsAt     DateTime
+  createdAt  DateTime             @default(now())
+  attendance TrainingAttendance[]
+
+  @@unique([classId, code])
+  @@index([classId, startsAt])
+}
+
+model TrainingAttendance {
+  id           String                  @id @default(uuid()) @db.Char(36)
+  sessionId    String                  @db.Char(36)
+  session      TrainingClassSession    @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  enrollmentId String                  @db.Char(36)
+  enrollment   TrainingEnrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  status       TrainingAttendanceState
+  recordedById String                  @db.Char(36)
+  recordedAt   DateTime                @default(now()) @updatedAt
+
+  @@unique([sessionId, enrollmentId])
+  @@index([enrollmentId, status])
+}
+
+model TrainingEvaluation {
+  id                String             @id @default(uuid()) @db.Char(36)
+  enrollmentId      String             @unique @db.Char(36)
+  enrollment        TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  score             Int
+  attendancePercent Int
+  passed            Boolean
+  comments          String?            @db.Text
+  evaluatedById     String             @db.Char(36)
+  evaluatedAt       DateTime           @default(now())
+}
+
+model TrainingCertificate {
+  id           String             @id @default(uuid()) @db.Char(36)
+  enrollmentId String             @unique @db.Char(36)
+  enrollment   TrainingEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  serialNo     String             @unique @db.VarChar(60)
+  verifyHash   String             @unique @db.Char(64)
+  issuedById   String             @db.Char(36)
+  issuedAt     DateTime           @default(now())
+}
+
+model TrainingOutboundPlan {
+  id          String                 @id @default(uuid()) @db.Char(36)
+  code        String                 @unique @db.VarChar(40)
+  title       String                 @db.VarChar(250)
+  provider    String                 @db.VarChar(250)
+  description String                 @db.Text
+  orgUnitId   String                 @db.Char(36)
+  startsAt    DateTime
+  endsAt      DateTime
+  budget      Decimal?               @db.Decimal(18, 2)
+  status      TrainingOutboundState  @default(DRAFT)
+  version     Int                    @default(1)
+  createdById String                 @db.Char(36)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  nominees    TrainingOutboundNominee[]
+
+  @@index([orgUnitId, status, startsAt])
+}
+
+model TrainingOutboundNominee {
+  id              String               @id @default(uuid()) @db.Char(36)
+  planId          String               @db.Char(36)
+  plan            TrainingOutboundPlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  fullName        String               @db.VarChar(200)
+  email           String?              @db.VarChar(254)
+  employeeCode    String?              @db.VarChar(60)
+  jobTitle        String?              @db.VarChar(200)
+  status          TrainingNomineeState @default(NOMINATED)
+  result          String?              @db.Text
+  followUp        String?              @db.Text
+  followUpDueAt   DateTime?
+  version         Int                  @default(1)
+  nominatedById   String               @db.Char(36)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@unique([planId, employeeCode])
+  @@index([planId, status])
+  @@index([email])
+}
+
+model LearnerAccountRequest {
+  id                String                     @id @default(uuid()) @db.Char(36)
+  requestNo         String?                    @unique @db.VarChar(40)
+  fullName          String                     @db.VarChar(200)
+  email             String                     @db.VarChar(254)
+  phone             String?                    @db.VarChar(40)
+  orgName           String?                    @db.VarChar(250)
+  trainingNeed      String?                    @db.Text
+  status            LearnerAccountRequestState @default(DRAFT)
+  requestAccessHash String                     @unique @db.Char(64)
+  emailCodeMac      String                     @db.Char(64)
+  emailCodeExpiresAt DateTime
+  emailCodeAttempts Int                        @default(0)
+  emailCodeResends  Int                        @default(0)
+  emailLastSentAt   DateTime                   @default(now())
+  emailVerifiedAt   DateTime?
+  submittedAt       DateTime?
+  version           Int                        @default(1)
+  reviewerId        String?                    @db.Char(36)
+  reason            String?                    @db.Text
+  reviewedAt        DateTime?
+  provisionedAt     DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  history           LearnerAccountRequestHistory[]
+
+  @@index([status, createdAt])
+  @@index([email, status])
+}
+
+model LearnerAccountRequestHistory {
+  id        String                @id @default(uuid()) @db.Char(36)
+  requestId String                @db.Char(36)
+  request   LearnerAccountRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  action    String                @db.VarChar(40)
+  fromState LearnerAccountRequestState
+  toState   LearnerAccountRequestState
+  actorId   String?               @db.Char(36)
+  reason    String?               @db.Text
+  createdAt DateTime               @default(now())
+
+  @@index([requestId, createdAt])
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid()) @db.Char(36)
+  actorId      String   @db.Char(36)
+  key          String   @db.VarChar(200)
+  scope        String   @db.VarChar(255)
+  requestHash  String   @db.Char(64)
+  resourceType String   @db.VarChar(60)
+  resourceId   String   @db.Char(36)
+  createdAt    DateTime @default(now())
+
+  @@unique([actorId, key])
+  @@index([resourceType, resourceId, createdAt])
+}
+
+model ProjectMember {
+  id          String          @id @default(uuid()) @db.Char(36)
+  projectId   String          @db.Char(36)
+  project     ResearchProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  userId      String          @db.Char(36)
+  user        User            @relation(fields: [userId], references: [id])
+  role        MemberRole
+  piProjectId String?         @unique @db.Char(36)
+  createdAt   DateTime        @default(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model WorkflowHistory {
+  id            String                @id @default(uuid()) @db.Char(36)
+  projectId     String                @db.Char(36)
+  project       ResearchProject       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  returnRequest ProjectReturnRequest?
+  action        String
+  fromStatus    ProjectStatus
+  toStatus      ProjectStatus
+  actorId       String                @db.Char(36)
+  reason        String?               @db.Text
+  createdAt     DateTime              @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model OutboxEvent {
+  id          String       @id @default(uuid()) @db.Char(36)
+  type        String
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now())
+  lockedAt    DateTime?
+  lastError   String?      @db.Text
+  createdAt   DateTime     @default(now())
+  processedAt DateTime?
+
+  @@index([status, availableAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @db.Char(36)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String    @db.Text
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+// Append-only: trigger trong migration chặn UPDATE/DELETE.
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Char(36)
+  actorId    String?  @db.Char(36)
+  action     String
+  entityType String
+  entityId   String
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model ProjectCodeCounter {
+  id Int @id @default(autoincrement())
+}

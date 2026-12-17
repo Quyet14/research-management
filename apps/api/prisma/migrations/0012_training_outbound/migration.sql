@@ -1,0 +1,41 @@
+CREATE TABLE `TrainingOutboundPlan` (
+  `id` CHAR(36) NOT NULL,
+  `code` VARCHAR(40) NOT NULL,
+  `title` VARCHAR(250) NOT NULL,
+  `provider` VARCHAR(250) NOT NULL,
+  `description` TEXT NOT NULL,
+  `orgUnitId` CHAR(36) NOT NULL,
+  `startsAt` DATETIME(3) NOT NULL,
+  `endsAt` DATETIME(3) NOT NULL,
+  `budget` DECIMAL(18,2) NULL,
+  `status` ENUM('DRAFT','SUBMITTED','APPROVED','IN_PROGRESS','COMPLETED','CANCELLED') NOT NULL DEFAULT 'DRAFT',
+  `version` INTEGER NOT NULL DEFAULT 1,
+  `createdById` CHAR(36) NOT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `TrainingOutboundPlan_code_key` (`code`),
+  INDEX `TrainingOutboundPlan_org_status_starts_idx` (`orgUnitId`, `status`, `startsAt`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;
+
+CREATE TABLE `TrainingOutboundNominee` (
+  `id` CHAR(36) NOT NULL,
+  `planId` CHAR(36) NOT NULL,
+  `fullName` VARCHAR(200) NOT NULL,
+  `email` VARCHAR(254) NULL,
+  `employeeCode` VARCHAR(60) NULL,
+  `jobTitle` VARCHAR(200) NULL,
+  `status` ENUM('NOMINATED','APPROVED','REJECTED','ATTENDED','PASSED','FAILED','FOLLOW_UP_DONE') NOT NULL DEFAULT 'NOMINATED',
+  `result` TEXT NULL,
+  `followUp` TEXT NULL,
+  `followUpDueAt` DATETIME(3) NULL,
+  `version` INTEGER NOT NULL DEFAULT 1,
+  `nominatedById` CHAR(36) NOT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `TrainingOutboundNominee_plan_employee_key` (`planId`, `employeeCode`),
+  INDEX `TrainingOutboundNominee_plan_status_idx` (`planId`, `status`),
+  INDEX `TrainingOutboundNominee_email_idx` (`email`),
+  CONSTRAINT `TrainingOutboundNominee_plan_fkey` FOREIGN KEY (`planId`) REFERENCES `TrainingOutboundPlan`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;

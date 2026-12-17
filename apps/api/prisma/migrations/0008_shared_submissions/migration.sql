@@ -1,0 +1,22 @@
+CREATE TABLE `Submission` (
+  `id` CHAR(36) NOT NULL,
+  `ownerType` VARCHAR(60) NOT NULL,
+  `ownerId` CHAR(36) NOT NULL,
+  `stageCode` VARCHAR(80) NOT NULL,
+  `versionNo` INTEGER NOT NULL,
+  `state` ENUM('SUBMITTED', 'RECEIVED', 'RETURNED', 'REJECTED', 'WITHDRAWN') NOT NULL DEFAULT 'SUBMITTED',
+  `snapshot` JSON NOT NULL,
+  `documentIds` JSON NOT NULL,
+  `receiptCode` VARCHAR(40) NULL,
+  `submittedById` CHAR(36) NOT NULL,
+  `submittedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `receivedById` CHAR(36) NULL,
+  `receivedAt` DATETIME(3) NULL,
+  `previousSubmissionId` CHAR(36) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `Submission_receiptCode_key` (`receiptCode`),
+  UNIQUE INDEX `Submission_ownerType_ownerId_stageCode_versionNo_key` (`ownerType`, `ownerId`, `stageCode`, `versionNo`),
+  INDEX `Submission_ownerType_ownerId_stageCode_submittedAt_idx` (`ownerType`, `ownerId`, `stageCode`, `submittedAt`),
+  INDEX `Submission_state_submittedAt_idx` (`state`, `submittedAt`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE=InnoDB;
