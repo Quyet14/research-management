@@ -242,6 +242,7 @@ model Person {
 }
 
 model User {
+  trainingDocumentDeliveries TrainingDocumentDelivery[]
   id                            String                        @id @default(uuid()) @db.Char(36)
   personId                      String?                       @db.Char(36)
   person                        Person?                       @relation(fields: [personId], references: [id], onDelete: Restrict)
@@ -712,13 +713,13 @@ model TrainingDocument {
   status               TrainingDocumentState      @default(DRAFT)
   version              Int                        @default(1)
   createdById          String                     @db.Char(36)
-  signedById           String?
+  signedById           String? @db.Char(36)
   signedAt             DateTime?
   signedDocumentKey    String?                    @unique @db.VarChar(100)
   signedDocumentSha256 String?                    @db.Char(64)
-  issuedById           String?
+  issuedById           String? @db.Char(36)
   issuedAt             DateTime?
-  publishedById        String?
+  publishedById        String? @db.Char(36)
   publishedAt          DateTime?
   signFailureReason    String?                    @db.Text
   returnedReason       String?                    @db.Text
@@ -737,6 +738,7 @@ model TrainingDocumentDelivery {
   documentId   String                           @db.Char(36)
   document     TrainingDocument                 @relation(fields: [documentId], references: [id], onDelete: Restrict)
   userId       String                           @db.Char(36)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   status       TrainingCertificateDeliveryState @default(SENT)
   sentAt       DateTime                         @default(now())
   readAt       DateTime?
@@ -810,13 +812,13 @@ model TrainingOutboundPlan {
   updatedAt   DateTime                  @updatedAt
   nominees    TrainingOutboundNominee[]
 
-  @@index([orgUnitId, status, startsAt])
+  @@index([orgUnitId, status, startsAt], map: "TrainingOutboundPlan_org_status_starts_idx")
 }
 
 model TrainingOutboundNominee {
   id            String               @id @default(uuid()) @db.Char(36)
   planId        String               @db.Char(36)
-  plan          TrainingOutboundPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  plan          TrainingOutboundPlan @relation(fields: [planId], references: [id], onDelete: Restrict, map: "TrainingOutboundNominee_plan_fkey")
   fullName      String               @db.VarChar(200)
   email         String?              @db.VarChar(254)
   employeeCode  String?              @db.VarChar(60)
@@ -830,8 +832,8 @@ model TrainingOutboundNominee {
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 
-  @@unique([planId, employeeCode])
-  @@index([planId, status])
+  @@unique([planId, employeeCode], map: "TrainingOutboundNominee_plan_employee_key")
+  @@index([planId, status], map: "TrainingOutboundNominee_plan_status_idx")
   @@index([email])
 }
 
@@ -839,14 +841,14 @@ model LearnerAccountRequest {
   id                 String                         @id @default(uuid()) @db.Char(36)
   personId           String?                        @db.Char(36)
   person             Person?                        @relation(fields: [personId], references: [id], onDelete: Restrict)
-  requestNo          String?                        @unique @db.VarChar(40)
+  requestNo          String?                        @unique(map: "requestNo") @db.VarChar(40)
   fullName           String                         @db.VarChar(200)
   email              String                         @db.VarChar(254)
   phone              String?                        @db.VarChar(40)
   orgName            String?                        @db.VarChar(250)
   trainingNeed       String?                        @db.Text
   status             LearnerAccountRequestState     @default(DRAFT)
-  requestAccessHash  String                         @unique @db.Char(64)
+  requestAccessHash  String                         @unique(map: "requestAccessHash") @db.Char(64)
   emailCodeMac       String                         @db.Char(64)
   emailCodeExpiresAt DateTime
   emailCodeAttempts  Int                            @default(0)
@@ -939,7 +941,7 @@ model AccountPolicy {
   passwordMinLength         Int      @default(12)
   strongMfaRequired         Boolean  @default(true)
   emailNotificationsEnabled Boolean  @default(true)
-  updatedById               String?
+  updatedById               String? @db.Char(36)
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 }
@@ -948,7 +950,7 @@ model AccountLifecycleEvent {
   id        String   @id @default(uuid()) @db.Char(36)
   userId    String   @db.Char(36)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  actorId   String?
+  actorId   String? @db.Char(36)
   action    String   @db.VarChar(60)
   reason    String?  @db.Text
   fromValue String?  @db.Text
@@ -1241,7 +1243,7 @@ model ResearchTemplate {
 model CouncilDocument {
   id String @id @default(uuid()) @db.Char(36)
   sessionId String @db.Char(36)
-  session CouncilSession @relation(fields: [sessionId], references: [id])
+  session CouncilSession @relation(fields: [sessionId], references: [id], onDelete: NoAction)
   authorId String @db.Char(36)
   kind String @db.VarChar(12)
   filename String @db.VarChar(255)
